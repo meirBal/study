@@ -2891,6 +2891,7 @@ function parseNum(s) {
 const pctTxt = st => st && st.a ? Math.round(100 * st.c / st.a) + '%' : '—';
 
 // ---------- auth ----------
+let recoverAt = 0; // when the last "forgot password" email was sent
 function authView(mode = 'login', msg = '') {
   leave();
   const titles = { login: 'כניסה', signup: 'הרשמה', forgot: 'שכחתי סיסמה', recover: 'סיסמה חדשה' };
@@ -2909,7 +2910,13 @@ function authView(mode = 'login', msg = '') {
     try {
     if (mode === 'login') r = await sb.auth.signInWithPassword({ email, password });
     else if (mode === 'signup') r = await sb.auth.signUp({ email, password });
-    else if (mode === 'forgot') r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] });
+    else if (mode === 'forgot') {
+      // one email a minute: a second email cancels the link in the first, and the server allows only a few an hour
+      const wait = Math.ceil((recoverAt + 60000 - Date.now()) / 1000);
+      if (wait > 0) return authView('forgot', `כבר נשלח מייל, פתח את הקישור האחרון שבו (אפשר שוב בעוד ${wait} שניות)`);
+      recoverAt = Date.now();
+      r = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] });
+    }
     else r = await sb.auth.updateUser({ password });
     } catch (e) { return authView(mode, '⚠ אין חיבור לשרת: ' + e.message); }
     if (r.error) return authView(mode, '⚠ ' + r.error.message);
